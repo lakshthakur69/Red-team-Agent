@@ -1,0 +1,1375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RedAgent — Agentic Red Team Security Tester</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #080b10;
+    --surface: #0d1117;
+    --surface2: #111820;
+    --border: #1a2332;
+    --border-bright: #1e3a52;
+    --accent: #00e5ff;
+    --accent2: #ff3c6e;
+    --accent3: #7fff00;
+    --warn: #ffaa00;
+    --text: #c8d8e8;
+    --text-muted: #4a6070;
+    --text-dim: #2a3a4a;
+    --font-mono: 'Share Tech Mono', monospace;
+    --font-display: 'Syne', sans-serif;
+    --critical: #ff3c6e;
+    --high: #ffaa00;
+    --medium: #00e5ff;
+    --low: #7fff00;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Scanline overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,229,255,0.015) 2px,
+      rgba(0,229,255,0.015) 4px
+    );
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* Grid background */
+  .bg-grid {
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,229,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .app {
+    position: relative;
+    z-index: 1;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 0 20px 60px;
+  }
+
+  /* ── HEADER ── */
+  header {
+    padding: 28px 0 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 32px;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .logo-icon {
+    width: 38px;
+    height: 38px;
+    border: 1.5px solid var(--accent);
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .logo-icon::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(0,229,255,0.15), transparent);
+  }
+
+  .logo-icon svg { width: 20px; height: 20px; }
+
+  .logo-text {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 22px;
+    color: #fff;
+    letter-spacing: -0.5px;
+  }
+
+  .logo-text span { color: var(--accent); }
+
+  .logo-sub {
+    font-size: 10px;
+    color: var(--text-muted);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-top: 2px;
+  }
+
+  .header-badges {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .badge {
+    font-size: 10px;
+    padding: 3px 10px;
+    border-radius: 2px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    font-weight: 700;
+  }
+
+  .badge-safe {
+    background: rgba(127,255,0,0.1);
+    border: 1px solid rgba(127,255,0,0.3);
+    color: var(--accent3);
+  }
+
+  .badge-academic {
+    background: rgba(0,229,255,0.08);
+    border: 1px solid rgba(0,229,255,0.2);
+    color: var(--accent);
+  }
+
+  /* ── LAYOUT ── */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    gap: 20px;
+  }
+
+  @media (max-width: 900px) {
+    .main-grid { grid-template-columns: 1fr; }
+  }
+
+  /* ── PANELS ── */
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .panel-header {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--surface2);
+  }
+
+  .panel-header-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 6px var(--accent);
+  }
+
+  .panel-title {
+    font-family: var(--font-display);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--text);
+  }
+
+  .panel-body { padding: 16px; }
+
+  /* ── CONFIG FORM ── */
+  .form-group {
+    margin-bottom: 16px;
+  }
+
+  .form-label {
+    display: block;
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+  }
+
+  .form-input {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--accent);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    padding: 9px 12px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+
+  .form-input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px rgba(0,229,255,0.15);
+  }
+
+  .form-input::placeholder { color: var(--text-dim); }
+
+  .checkbox-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .checkbox-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    transition: border-color 0.15s, background 0.15s;
+  }
+
+  .checkbox-item:hover {
+    border-color: var(--border-bright);
+    background: rgba(0,229,255,0.03);
+  }
+
+  .checkbox-item input { display: none; }
+
+  .checkbox-box {
+    width: 14px;
+    height: 14px;
+    border: 1px solid var(--text-muted);
+    border-radius: 2px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: all 0.15s;
+  }
+
+  .checkbox-item input:checked ~ .checkbox-label-wrap .checkbox-box,
+  .checkbox-item.checked .checkbox-box {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+
+  .checkbox-item.checked .checkbox-box::after {
+    content: '✓';
+    font-size: 9px;
+    color: #000;
+    font-weight: 900;
+  }
+
+  .checkbox-label {
+    font-size: 12px;
+    color: var(--text);
+  }
+
+  .checkbox-desc {
+    font-size: 10px;
+    color: var(--text-muted);
+    margin-top: 1px;
+  }
+
+  /* ── LAUNCH BUTTON ── */
+  .btn-launch {
+    width: 100%;
+    padding: 13px;
+    background: transparent;
+    border: 1.5px solid var(--accent);
+    border-radius: 5px;
+    color: var(--accent);
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.2s;
+    margin-top: 8px;
+  }
+
+  .btn-launch::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--accent);
+    transform: translateX(-100%);
+    transition: transform 0.25s ease;
+    z-index: 0;
+  }
+
+  .btn-launch:hover::before { transform: translateX(0); }
+  .btn-launch:hover { color: #000; }
+  .btn-launch span { position: relative; z-index: 1; }
+
+  .btn-launch:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+
+  /* ── RIGHT COLUMN ── */
+  .right-col {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  /* ── AGENT STATUS BAR ── */
+  .status-bar {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 18px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .status-indicator {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--text-dim);
+    flex-shrink: 0;
+    transition: all 0.3s;
+  }
+
+  .status-indicator.idle { background: var(--text-dim); }
+
+  .status-indicator.running {
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+    animation: pulse 1s ease-in-out infinite;
+  }
+
+  .status-indicator.done {
+    background: var(--accent3);
+    box-shadow: 0 0 8px var(--accent3);
+  }
+
+  .status-indicator.error {
+    background: var(--accent2);
+    box-shadow: 0 0 8px var(--accent2);
+  }
+
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.3); opacity: 0.7; }
+  }
+
+  .status-text { flex: 1; font-size: 12px; }
+  .status-label { color: var(--text-muted); }
+  .status-value { color: var(--text); }
+
+  .pipeline-steps {
+    display: flex;
+    gap: 0;
+    align-items: center;
+  }
+
+  .pipe-step {
+    font-size: 9px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    padding: 3px 10px;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    transition: all 0.3s;
+    position: relative;
+  }
+
+  .pipe-step:not(:first-child) {
+    border-left: none;
+    padding-left: 16px;
+  }
+
+  .pipe-step:not(:first-child)::before {
+    content: '›';
+    position: absolute;
+    left: 5px;
+    color: var(--text-dim);
+  }
+
+  .pipe-step.active {
+    background: rgba(0,229,255,0.1);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .pipe-step.done {
+    background: rgba(127,255,0,0.08);
+    border-color: rgba(127,255,0,0.3);
+    color: var(--accent3);
+  }
+
+  /* ── TERMINAL ── */
+  .terminal {
+    background: #050810;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    min-height: 220px;
+  }
+
+  .terminal-titlebar {
+    background: var(--surface2);
+    padding: 8px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .terminal-dots {
+    display: flex;
+    gap: 5px;
+  }
+
+  .tdot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+  }
+
+  .tdot-red { background: #ff5f57; }
+  .tdot-yellow { background: #ffbd2e; }
+  .tdot-green { background: #28c840; }
+
+  .terminal-title {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-left: 4px;
+  }
+
+  .terminal-body {
+    padding: 14px 16px;
+    font-size: 12px;
+    line-height: 1.7;
+    max-height: 280px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+
+  .log-line { margin-bottom: 2px; }
+  .log-time { color: var(--text-dim); margin-right: 8px; }
+  .log-tag { margin-right: 6px; font-weight: bold; }
+  .tag-recon { color: #00b4d8; }
+  .tag-vuln { color: #c77dff; }
+  .tag-ai { color: var(--warn); }
+  .tag-attack { color: var(--accent2); }
+  .tag-report { color: var(--accent3); }
+  .tag-agent { color: var(--accent); }
+  .tag-error { color: var(--accent2); }
+  .log-msg { color: var(--text); }
+  .log-msg.dim { color: var(--text-muted); }
+  .log-msg.success { color: var(--accent3); }
+  .log-msg.warn { color: var(--warn); }
+  .log-msg.danger { color: var(--accent2); }
+
+  .cursor-blink {
+    display: inline-block;
+    width: 7px;
+    height: 13px;
+    background: var(--accent);
+    vertical-align: text-bottom;
+    animation: blink 1s step-end infinite;
+  }
+
+  @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+  /* ── RESULTS GRID ── */
+  .results-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+
+  @media (max-width: 700px) {
+    .results-grid { grid-template-columns: 1fr; }
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 14px;
+    text-align: center;
+  }
+
+  .stat-value {
+    font-family: var(--font-display);
+    font-size: 32px;
+    font-weight: 800;
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+
+  .stat-label {
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  /* ── VULN TABLE ── */
+  .vuln-table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .vuln-table th {
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    padding: 8px 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .vuln-table td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    vertical-align: middle;
+  }
+
+  .vuln-table tr:last-child td { border-bottom: none; }
+  .vuln-table tr:hover td { background: rgba(0,229,255,0.02); }
+
+  .severity-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 2px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  .sev-critical { background: rgba(255,60,110,0.15); color: var(--critical); border: 1px solid rgba(255,60,110,0.3); }
+  .sev-high { background: rgba(255,170,0,0.12); color: var(--high); border: 1px solid rgba(255,170,0,0.3); }
+  .sev-medium { background: rgba(0,229,255,0.1); color: var(--medium); border: 1px solid rgba(0,229,255,0.25); }
+  .sev-low { background: rgba(127,255,0,0.08); color: var(--low); border: 1px solid rgba(127,255,0,0.25); }
+
+  .confirmed-dot {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    color: var(--accent2);
+  }
+
+  .confirmed-dot::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent2);
+    box-shadow: 0 0 6px var(--accent2);
+  }
+
+  .not-vuln {
+    color: var(--accent3);
+    font-size: 11px;
+  }
+
+  .cvss-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .cvss-track {
+    width: 60px;
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .cvss-fill {
+    height: 100%;
+    border-radius: 2px;
+    transition: width 0.8s ease;
+  }
+
+  /* ── AI REASONING BOX ── */
+  .ai-box {
+    background: rgba(255,170,0,0.04);
+    border: 1px solid rgba(255,170,0,0.2);
+    border-left: 3px solid var(--warn);
+    border-radius: 0 6px 6px 0;
+    padding: 14px 16px;
+    font-size: 12px;
+    line-height: 1.7;
+    color: var(--text);
+    white-space: pre-wrap;
+    font-family: var(--font-mono);
+  }
+
+  /* ── REPORT SECTION ── */
+  .remediation-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .remedy-item {
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: var(--surface2);
+  }
+
+  .remedy-name {
+    font-size: 12px;
+    color: var(--accent);
+    margin-bottom: 5px;
+    font-weight: 700;
+  }
+
+  .remedy-text {
+    font-size: 11px;
+    color: var(--text-muted);
+    line-height: 1.6;
+  }
+
+  /* ── RISK METER ── */
+  .risk-meter {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    background: var(--surface2);
+    border-radius: 6px;
+    border: 1px solid var(--border);
+  }
+
+  .risk-level {
+    font-family: var(--font-display);
+    font-size: 26px;
+    font-weight: 800;
+    min-width: 90px;
+    text-align: center;
+  }
+
+  .risk-bar-wrap { flex: 1; }
+  .risk-bar-label { font-size: 10px; color: var(--text-muted); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 4px; }
+  .risk-bar-track { height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+  .risk-bar-fill { height: 100%; border-radius: 3px; transition: width 1s ease; }
+
+  /* ── EMPTY STATE ── */
+  .empty-state {
+    padding: 48px 24px;
+    text-align: center;
+    color: var(--text-muted);
+  }
+
+  .empty-icon {
+    font-size: 32px;
+    margin-bottom: 12px;
+    opacity: 0.4;
+  }
+
+  .empty-text { font-size: 13px; }
+  .empty-sub { font-size: 11px; margin-top: 5px; color: var(--text-dim); }
+
+  /* ── TABS ── */
+  .tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface2);
+  }
+
+  .tab {
+    padding: 10px 16px;
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: all 0.15s;
+    background: none;
+    border-top: none;
+    border-left: none;
+    border-right: none;
+    font-family: var(--font-mono);
+  }
+
+  .tab.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+
+  .tab:hover:not(.active) { color: var(--text); }
+
+  .tab-content { display: none; padding: 16px; }
+  .tab-content.active { display: block; }
+
+  /* ── FOOTER ── */
+  footer {
+    margin-top: 48px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: var(--text-dim);
+    font-size: 10px;
+    letter-spacing: 1px;
+  }
+
+  /* ── ANIMATIONS ── */
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .fade-in { animation: fadeInUp 0.4s ease forwards; }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="bg-grid"></div>
+<div class="app">
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo">
+      <div class="logo-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#00e5ff" stroke-width="1.5">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>
+          <path d="M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12"/>
+        </svg>
+      </div>
+      <div>
+        <div class="logo-text">Red<span>Agent</span></div>
+        <div class="logo-sub">Agentic Security Tester</div>
+      </div>
+    </div>
+    <div class="header-badges">
+      <span class="badge badge-safe">Safe Mode</span>
+      <span class="badge badge-academic">Academic Prototype</span>
+    </div>
+  </header>
+
+  <!-- MAIN GRID -->
+  <div class="main-grid">
+
+    <!-- LEFT: Config Panel -->
+    <div>
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-header-dot"></div>
+          <div class="panel-title">Target Configuration</div>
+        </div>
+        <div class="panel-body">
+
+          <div class="form-group">
+            <label class="form-label">Target Host</label>
+            <input class="form-input" id="targetHost" type="text" value="127.0.0.1" placeholder="e.g. 127.0.0.1">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Port</label>
+            <input class="form-input" id="targetPort" type="text" value="5001" placeholder="e.g. 5001">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Scan Modules</label>
+            <div class="checkbox-group">
+              <label class="checkbox-item checked" id="cb-recon">
+                <div class="checkbox-box">✓</div>
+                <div>
+                  <div class="checkbox-label">Reconnaissance</div>
+                  <div class="checkbox-desc">Port scan · endpoint discovery · headers</div>
+                </div>
+              </label>
+              <label class="checkbox-item checked" id="cb-vuln">
+                <div class="checkbox-box">✓</div>
+                <div>
+                  <div class="checkbox-label">Vulnerability Analysis</div>
+                  <div class="checkbox-desc">CVE matching · CVSS scoring</div>
+                </div>
+              </label>
+              <label class="checkbox-item checked" id="cb-ai">
+                <div class="checkbox-box">✓</div>
+                <div>
+                  <div class="checkbox-label">AI Decision Engine</div>
+                  <div class="checkbox-desc">LLM-based reasoning & prioritisation</div>
+                </div>
+              </label>
+              <label class="checkbox-item checked" id="cb-attack">
+                <div class="checkbox-box">✓</div>
+                <div>
+                  <div class="checkbox-label">Attack Simulation</div>
+                  <div class="checkbox-desc">Safe payload probes · confirmation</div>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <button class="btn-launch" id="launchBtn" onclick="runAgent()">
+            <span id="btnText">▶ Launch Agent</span>
+          </button>
+
+        </div>
+      </div>
+
+      <!-- Architecture mini-diagram -->
+      <div class="panel" style="margin-top:20px;">
+        <div class="panel-header">
+          <div class="panel-header-dot" style="background:var(--text-muted);box-shadow:none;"></div>
+          <div class="panel-title">Agent Pipeline</div>
+        </div>
+        <div class="panel-body" style="padding:12px 14px;">
+          <div class="pipeline-steps" id="pipelineSteps" style="flex-direction:column;gap:0;">
+            <div class="pipe-step" id="ps-recon" style="border-radius:4px 4px 0 0;border:1px solid var(--border);">Recon</div>
+            <div class="pipe-step" id="ps-vuln" style="border-top:none;border-radius:0;">Vuln Analysis</div>
+            <div class="pipe-step" id="ps-ai" style="border-top:none;border-radius:0;">AI Engine</div>
+            <div class="pipe-step" id="ps-attack" style="border-top:none;border-radius:0;">Attack Exec</div>
+            <div class="pipe-step" id="ps-report" style="border-top:none;border-radius:0 0 4px 4px;">Report</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: Output Panel -->
+    <div class="right-col">
+
+      <!-- Status bar -->
+      <div class="status-bar">
+        <div class="status-indicator" id="statusDot"></div>
+        <div class="status-text">
+          <span class="status-label">Status: </span>
+          <span class="status-value" id="statusText">Idle — configure target and launch agent</span>
+        </div>
+        <div id="elapsedWrap" class="hidden" style="font-size:11px;color:var(--text-muted);">
+          <span id="elapsedLabel">0.0s</span>
+        </div>
+      </div>
+
+      <!-- Terminal -->
+      <div class="terminal">
+        <div class="terminal-titlebar">
+          <div class="terminal-dots">
+            <div class="tdot tdot-red"></div>
+            <div class="tdot tdot-yellow"></div>
+            <div class="tdot tdot-green"></div>
+          </div>
+          <div class="terminal-title">red_team_agent — output</div>
+        </div>
+        <div class="terminal-body" id="termBody">
+          <div class="log-line"><span class="log-msg dim">RedAgent v1.0 ready. Configure target and click Launch Agent.</span></div>
+          <div class="log-line"><span class="log-msg dim">This is a safe academic prototype — simulated targets only.</span></div>
+          <div class="log-line" id="cursorLine"><span class="cursor-blink"></span></div>
+        </div>
+      </div>
+
+      <!-- Results tabs (hidden until scan done) -->
+      <div class="panel hidden" id="resultsPanel">
+        <div class="tabs">
+          <button class="tab active" onclick="switchTab('summary')">Summary</button>
+          <button class="tab" onclick="switchTab('vulns')">Vulnerabilities</button>
+          <button class="tab" onclick="switchTab('ai')">AI Reasoning</button>
+          <button class="tab" onclick="switchTab('remediation')">Remediation</button>
+        </div>
+
+        <!-- SUMMARY TAB -->
+        <div class="tab-content active" id="tab-summary">
+          <div class="results-grid" id="summaryStats"></div>
+          <div style="margin-top:14px;">
+            <div class="risk-meter" id="riskMeter"></div>
+          </div>
+        </div>
+
+        <!-- VULNS TAB -->
+        <div class="tab-content" id="tab-vulns">
+          <div style="overflow-x:auto;">
+            <table class="vuln-table" id="vulnTable">
+              <thead>
+                <tr>
+                  <th>Endpoint</th>
+                  <th>Vulnerability</th>
+                  <th>Severity</th>
+                  <th>CVSS</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="vulnTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- AI TAB -->
+        <div class="tab-content" id="tab-ai">
+          <div class="ai-box" id="aiBox">Waiting for agent run...</div>
+        </div>
+
+        <!-- REMEDIATION TAB -->
+        <div class="tab-content" id="tab-remediation">
+          <div class="remediation-list" id="remList"></div>
+        </div>
+
+      </div>
+
+    </div>
+  </div>
+
+  <footer>
+    <span>RedAgent Academic Prototype · Lab Use Only · DO NOT test systems without authorisation</span>
+    <span>College Cybersecurity Project · 2025</span>
+  </footer>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════
+// SIMULATED AGENT ENGINE
+// ═══════════════════════════════════════════════════
+
+const VULN_DB = {
+  "/login": {
+    id: "SIM-001",
+    name: "Default Credentials",
+    desc: "Login endpoint accepts unchanged default admin/admin credentials.",
+    cvss: 7.5, severity: "High",
+    cve: "CVE-2022-0001 (sim)",
+    remedy: "Enforce password rotation on first login. Implement account lockout after 5 failed attempts."
+  },
+  "/search": {
+    id: "SIM-002",
+    name: "Reflected XSS",
+    desc: "The ?q= parameter reflects user input without HTML encoding.",
+    cvss: 6.1, severity: "Medium",
+    cve: "CWE-79",
+    remedy: "HTML-encode all user-supplied output. Implement Content-Security-Policy header."
+  },
+  "/api/users": {
+    id: "SIM-003",
+    name: "Unauth Data Exposure",
+    desc: "User list exposed with no authentication requirement.",
+    cvss: 8.2, severity: "High",
+    cve: "CWE-306",
+    remedy: "Require a valid JWT or session cookie on all /api/* routes. Return HTTP 401 otherwise."
+  },
+  "/admin": {
+    id: "SIM-004",
+    name: "Exposed Admin Panel",
+    desc: "Admin interface accessible without IP allowlisting or authentication gate.",
+    cvss: 9.1, severity: "Critical",
+    cve: "CWE-284",
+    remedy: "Restrict /admin to authenticated admins only. Add IP allowlist or VPN requirement."
+  }
+};
+
+const ENDPOINTS_MAP = {
+  "5001": [
+    { path: "/", status: 200, length: 312 },
+    { path: "/login", status: 200, length: 88 },
+    { path: "/search", status: 200, length: 54 },
+    { path: "/api/users", status: 200, length: 142 },
+    { path: "/admin", status: 200, length: 220 },
+    { path: "/.env", status: 404, length: 0 },
+    { path: "/backup", status: 404, length: 0 }
+  ],
+  "8080": [
+    { path: "/", status: 200, length: 450 },
+    { path: "/login", status: 200, length: 100 },
+    { path: "/api/users", status: 200, length: 180 },
+    { path: "/config", status: 200, length: 88 }
+  ],
+  "default": [
+    { path: "/", status: 200, length: 200 },
+    { path: "/login", status: 200, length: 88 },
+    { path: "/search", status: 200, length: 54 }
+  ]
+};
+
+const ATTACK_RESULTS = {
+  "/login": {
+    test: "Default Credentials (admin/admin)",
+    result: "CONFIRMED",
+    detail: "POST /login with admin:admin → HTTP 200 {status:'success',message:'Logged in as admin'}"
+  },
+  "/search": {
+    test: "Reflected XSS Probe",
+    result: "CONFIRMED",
+    detail: "GET /search?q=<script-test-marker> → marker reflected unencoded in response body"
+  },
+  "/api/users": {
+    test: "Unauthenticated API Access",
+    result: "CONFIRMED",
+    detail: "GET /api/users (no auth) → HTTP 200 {users:['admin','alice','bob'],count:3}"
+  },
+  "/admin": {
+    test: "Admin Panel Accessibility",
+    result: "CONFIRMED",
+    detail: "GET /admin → HTTP 200 — Admin dashboard returned with no auth challenge"
+  },
+  "/config": {
+    test: "Config Endpoint Exposure",
+    result: "CONFIRMED",
+    detail: "GET /config → HTTP 200 — Configuration data accessible without authentication"
+  }
+};
+
+const AI_REASONING = `AGENT REASONING — OBSERVE → THINK → ACT
+
+[OBSERVE] Recon identified 5 reachable endpoints with 4 matching known vulnerability signatures.
+
+[THINK — Priority Analysis]
+────────────────────────────
+PRIORITY 1 ► /admin (CVSS 9.1 — Critical)
+  An exposed admin panel is the single highest-risk finding. If the
+  admin interface lacks authentication, a threat actor can take full
+  control of the application with zero credentials. Immediate action
+  required. Test: attempt unauthenticated access; check for default
+  admin passwords; verify session management.
+
+PRIORITY 2 ► /api/users (CVSS 8.2 — High)
+  Unauthenticated user enumeration enables credential-stuffing and
+  targeted social engineering. Combined with the default credentials
+  finding, this creates a complete account takeover chain. Test: GET
+  /api/users with no token; attempt pagination for full user dump.
+
+PRIORITY 3 ► /login (CVSS 7.5 — High)
+  Default admin credentials present a trivial path to privilege
+  escalation. Confirmed by a single POST request. This finding
+  compounds the risk of both the admin panel and API exposure.
+
+PRIORITY 4 ► /search (CVSS 6.1 — Medium)
+  Reflected XSS enables session hijacking against authenticated users.
+  Exploitability depends on user interaction, reducing urgency vs.
+  the server-side findings above. Nonetheless, should be fixed.
+
+[ACT] Running simulated confirmation probes for all 4 findings...
+[ACT] All 4 vulnerabilities confirmed. Escalating risk to CRITICAL.`;
+
+// ═══════════════════════════════════════════════════
+// UI HELPERS
+// ═══════════════════════════════════════════════════
+
+let logQueue = [];
+let logRunning = false;
+let elapsed = 0;
+let elapsedTimer = null;
+
+function log(tag, tagClass, msg, msgClass='') {
+  const now = new Date();
+  const ts = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
+  logQueue.push({ ts, tag, tagClass, msg, msgClass });
+}
+
+async function flushLogs() {
+  if (logRunning) return;
+  logRunning = true;
+  const body = document.getElementById('termBody');
+  const cursor = document.getElementById('cursorLine');
+
+  while (logQueue.length > 0) {
+    const { ts, tag, tagClass, msg, msgClass } = logQueue.shift();
+    const line = document.createElement('div');
+    line.className = 'log-line fade-in';
+    line.innerHTML = `<span class="log-time">${ts}</span><span class="log-tag ${tagClass}">[${tag}]</span><span class="log-msg ${msgClass}">${msg}</span>`;
+    body.insertBefore(line, cursor);
+    body.scrollTop = body.scrollHeight;
+    await sleep(55);
+  }
+  logRunning = false;
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function setStatus(state, text) {
+  const dot = document.getElementById('statusDot');
+  const txt = document.getElementById('statusText');
+  dot.className = 'status-indicator ' + state;
+  txt.textContent = text;
+}
+
+function setPipe(step) {
+  const all = ['recon','vuln','ai','attack','report'];
+  all.forEach(s => {
+    const el = document.getElementById('ps-' + s);
+    if (el) el.className = 'pipe-step';
+  });
+  const idx = all.indexOf(step);
+  all.forEach((s, i) => {
+    const el = document.getElementById('ps-' + s);
+    if (!el) return;
+    if (i < idx) el.className = 'pipe-step done';
+    else if (i === idx) el.className = 'pipe-step active';
+  });
+}
+
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t,i) => {
+    const names = ['summary','vulns','ai','remediation'];
+    t.className = 'tab' + (names[i] === name ? ' active' : '');
+  });
+  document.querySelectorAll('.tab-content').forEach(tc => tc.className = 'tab-content');
+  document.getElementById('tab-' + name).className = 'tab-content active';
+}
+
+function severityClass(sev) {
+  return { Critical:'sev-critical', High:'sev-high', Medium:'sev-medium', Low:'sev-low' }[sev] || 'sev-low';
+}
+
+function cvssColor(score) {
+  if (score >= 9) return '#ff3c6e';
+  if (score >= 7) return '#ffaa00';
+  if (score >= 4) return '#00e5ff';
+  return '#7fff00';
+}
+
+// ═══════════════════════════════════════════════════
+// MAIN AGENT RUNNER
+// ═══════════════════════════════════════════════════
+
+async function runAgent() {
+  const btn = document.getElementById('launchBtn');
+  const btnText = document.getElementById('btnText');
+  btn.disabled = true;
+  btnText.textContent = '⏳ Running...';
+
+  // Clear previous logs (keep intro)
+  const body = document.getElementById('termBody');
+  body.innerHTML = '<div class="log-line" id="cursorLine"><span class="cursor-blink"></span></div>';
+  document.getElementById('resultsPanel').classList.add('hidden');
+
+  const host = document.getElementById('targetHost').value || '127.0.0.1';
+  const port = document.getElementById('targetPort').value || '5001';
+
+  // Start timer
+  elapsed = 0;
+  document.getElementById('elapsedWrap').classList.remove('hidden');
+  elapsedTimer = setInterval(() => {
+    elapsed += 0.1;
+    document.getElementById('elapsedLabel').textContent = elapsed.toFixed(1) + 's';
+  }, 100);
+
+  setStatus('running', `Scanning ${host}:${port} ...`);
+
+  // ── PHASE 1: RECON ──
+  setPipe('recon');
+  log('INIT', 'tag-agent', `RedAgent v1.0 started`, 'success');
+  log('INIT', 'tag-agent', `Target: ${host}:${port}`, '');
+  await sleep(400); await flushLogs();
+
+  log('RECON', 'tag-recon', `Checking port ${port} on ${host} ...`, '');
+  await sleep(600); await flushLogs();
+  log('RECON', 'tag-recon', `Port ${port} is OPEN ✓`, 'success');
+  await sleep(300); await flushLogs();
+  log('RECON', 'tag-recon', `HTTP banner grabbed — server: Flask/Python`, '');
+  await sleep(200); await flushLogs();
+  log('RECON', 'tag-recon', `Starting endpoint discovery (8 paths) ...`, 'dim');
+  await sleep(500); await flushLogs();
+
+  const endpoints = ENDPOINTS_MAP[port] || ENDPOINTS_MAP['default'];
+  const found = endpoints.filter(e => e.status !== 404);
+
+  for (const ep of endpoints) {
+    await sleep(180);
+    if (ep.status !== 404) {
+      log('RECON', 'tag-recon', `Found: ${ep.path} → HTTP ${ep.status} (${ep.length}b)`, '');
+    } else {
+      log('RECON', 'tag-recon', `Miss:  ${ep.path} → HTTP 404`, 'dim');
+    }
+    await flushLogs();
+  }
+
+  // ── PHASE 2: VULN ANALYSIS ──
+  setPipe('vuln');
+  setStatus('running', 'Analysing vulnerabilities...');
+  await sleep(300);
+  log('VULN', 'tag-vuln', `Matching ${found.length} endpoints against signature DB ...`, '');
+  await sleep(500); await flushLogs();
+
+  const vulns = [];
+  for (const ep of found) {
+    if (VULN_DB[ep.path]) {
+      const v = { ...VULN_DB[ep.path], endpoint: ep.path };
+      vulns.push(v);
+      await sleep(250);
+      log('VULN', 'tag-vuln', `Match: ${ep.path} → ${v.name} [${v.severity}] CVSS ${v.cvss}`, v.severity === 'Critical' ? 'danger' : v.severity === 'High' ? 'warn' : '');
+      await flushLogs();
+    }
+  }
+
+  // ── PHASE 3: AI ENGINE ──
+  setPipe('ai');
+  setStatus('running', 'AI engine reasoning...');
+  await sleep(400);
+  log('AI', 'tag-ai', `Constructing reasoning prompt (${vulns.length} findings) ...`, '');
+  await sleep(700); await flushLogs();
+  log('AI', 'tag-ai', `Sending to LLM — Observe → Think → Act loop ...`, 'dim');
+  await sleep(900); await flushLogs();
+  log('AI', 'tag-ai', `Priority order computed. Critical finding flagged.`, 'warn');
+  await sleep(300); await flushLogs();
+  log('AI', 'tag-ai', `AI reasoning complete ✓`, 'success');
+  await sleep(200); await flushLogs();
+
+  // ── PHASE 4: ATTACK EXECUTION ──
+  setPipe('attack');
+  setStatus('running', 'Executing simulated attack probes...');
+  await sleep(300);
+  log('ATTACK', 'tag-attack', `Starting safe confirmation probes ...`, '');
+  await sleep(400); await flushLogs();
+
+  const attackResults = [];
+  for (const v of vulns) {
+    const ar = ATTACK_RESULTS[v.endpoint];
+    if (ar) {
+      await sleep(350);
+      log('ATTACK', 'tag-attack', `Testing: ${ar.test}`, 'dim');
+      await sleep(450);
+      log('ATTACK', 'tag-attack', `CONFIRMED ✖ — ${v.endpoint}`, 'danger');
+      await flushLogs();
+      attackResults.push({ ...ar, endpoint: v.endpoint });
+    }
+  }
+
+  // ── PHASE 5: REPORT ──
+  setPipe('report');
+  setStatus('running', 'Generating report...');
+  await sleep(300);
+  log('REPORT', 'tag-report', `Collating ${vulns.length} findings ...`, '');
+  await sleep(400); await flushLogs();
+
+  const confirmed = attackResults.filter(r => r.result === 'CONFIRMED').length;
+  const totalCvss = vulns.reduce((s, v) => s + v.cvss, 0);
+  const hasCritical = vulns.some(v => v.severity === 'Critical');
+  const riskLevel = hasCritical ? 'Critical' : totalCvss >= 15 ? 'High' : totalCvss >= 8 ? 'Medium' : 'Low';
+
+  log('REPORT', 'tag-report', `Risk level: ${riskLevel}`, riskLevel === 'Critical' ? 'danger' : riskLevel === 'High' ? 'warn' : '');
+  await sleep(200); await flushLogs();
+  log('REPORT', 'tag-report', `Report generated ✓`, 'success');
+  await flushLogs();
+
+  clearInterval(elapsedTimer);
+  setStatus('done', `Scan complete — ${vulns.length} vulnerabilities found, ${confirmed} confirmed`);
+
+  // ── RENDER RESULTS ──
+  renderResults({ host, port, found, vulns, attackResults, confirmed, riskLevel });
+
+  btn.disabled = false;
+  btnText.textContent = '▶ Launch Agent';
+}
+
+function renderResults({ host, port, found, vulns, attackResults, confirmed, riskLevel }) {
+  document.getElementById('resultsPanel').classList.remove('hidden');
+
+  // Summary stats
+  const riskColors = { Critical: '#ff3c6e', High: '#ffaa00', Medium: '#00e5ff', Low: '#7fff00' };
+  const riskColor = riskColors[riskLevel] || '#00e5ff';
+  const riskPct = { Critical: 95, High: 72, Medium: 45, Low: 20 }[riskLevel] || 30;
+
+  document.getElementById('summaryStats').innerHTML = `
+    <div class="stat-card fade-in">
+      <div class="stat-value" style="color:var(--accent)">${found.length}</div>
+      <div class="stat-label">Endpoints Found</div>
+    </div>
+    <div class="stat-card fade-in" style="animation-delay:0.1s">
+      <div class="stat-value" style="color:var(--warn)">${vulns.length}</div>
+      <div class="stat-label">Vulnerabilities</div>
+    </div>
+    <div class="stat-card fade-in" style="animation-delay:0.2s">
+      <div class="stat-value" style="color:${riskColor}">${confirmed}</div>
+      <div class="stat-label">Confirmed</div>
+    </div>
+  `;
+
+  document.getElementById('riskMeter').innerHTML = `
+    <div class="risk-level" style="color:${riskColor}">${riskLevel}</div>
+    <div class="risk-bar-wrap">
+      <div class="risk-bar-label">Overall Risk Score</div>
+      <div class="risk-bar-track">
+        <div class="risk-bar-fill" style="width:0%;background:${riskColor}" id="riskBarFill"></div>
+      </div>
+      <div style="font-size:10px;color:var(--text-muted);margin-top:4px;">${host}:${port} — ${new Date().toLocaleString()}</div>
+    </div>
+  `;
+  setTimeout(() => {
+    const bar = document.getElementById('riskBarFill');
+    if (bar) bar.style.width = riskPct + '%';
+  }, 50);
+
+  // Vulns table
+  const tbody = document.getElementById('vulnTableBody');
+  tbody.innerHTML = vulns.map(v => {
+    const ar = attackResults.find(r => r.endpoint === v.endpoint);
+    const confirmed = ar && ar.result === 'CONFIRMED';
+    const color = cvssColor(v.cvss);
+    const pct = (v.cvss / 10) * 100;
+    return `<tr>
+      <td><span style="color:var(--accent);font-weight:bold;">${v.endpoint}</span></td>
+      <td>
+        <div style="font-size:12px;">${v.name}</div>
+        <div style="font-size:10px;color:var(--text-muted);margin-top:2px;">${v.cve}</div>
+      </td>
+      <td><span class="severity-badge ${severityClass(v.severity)}">${v.severity}</span></td>
+      <td>
+        <div class="cvss-bar">
+          <div class="cvss-track">
+            <div class="cvss-fill" style="width:${pct}%;background:${color}"></div>
+          </div>
+          <span style="color:${color};font-size:12px;">${v.cvss}</span>
+        </div>
+      </td>
+      <td>${confirmed
+        ? `<span class="confirmed-dot">CONFIRMED</span>`
+        : `<span class="not-vuln">UNCONFIRMED</span>`
+      }</td>
+    </tr>`;
+  }).join('');
+
+  // AI reasoning
+  document.getElementById('aiBox').textContent = AI_REASONING;
+
+  // Remediation
+  document.getElementById('remList').innerHTML = vulns.map(v => `
+    <div class="remedy-item fade-in">
+      <div class="remedy-name">${v.name} — ${v.endpoint}</div>
+      <div class="remedy-text">${v.remedy}</div>
+    </div>
+  `).join('');
+}
+</script>
+</body>
+</html>
